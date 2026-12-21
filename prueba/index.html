@@ -128,7 +128,10 @@
       // la planta, la escala de la web se aplica sola. Suavidad = segundos que tarda en
       // llegar a ~63 % del recorrido pedido (más alto = más lento y suave).
       cubierta: !P.has('antiguo') ? 'cubierta.glb' : null,
-      techoMax: 3,
+      // Recorrido del techo en metros del modelo (?techo=15). En el último tramo se desvanece
+      // y al llegar arriba desaparece de la escena.
+      techoMax: num('techo', 15),
+      techoFundido: 0.35,   // fracción final del recorrido en la que se va desvaneciendo
       techoSuavidad: num('suave', 0.15),
 
       // true  → el QR está tumbado (tablet sobre la mesa o papel impreso en horizontal):
@@ -137,7 +140,10 @@
       marcadorTumbado: !P.has('vertical'),
 
       // Tamaño de la maqueta respecto al ancho del marcador (1 = el marcador entero).
-      escala: num('escala', 0.7),
+      escala: num('escala', 1.05),
+
+      // Giro de la maqueta sobre el marcador, en grados (+ = antihorario visto desde arriba): ?giro=90
+      giro: num('giro', 0),
 
       // Suavizado del seguimiento (filtro One Euro de MindAR). Valores por defecto de MindAR.
       // Si tiembla quieto: baja mincf (0.0001). Si "nada" o va con retraso al mover: sube beta.
@@ -319,6 +325,9 @@
       if (CONFIG.cubierta) {                                  // si falla, se ve el resto sin deslizador
         try {
           cubierta = await cargar(CONFIG.cubierta, total);
+          cubierta.traverse((o) => {                         // materiales propios para poder desvanecerlos
+            if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; }
+          });
           grupo.add(cubierta);
         } catch (e) { console.error('No se pudo cargar', CONFIG.cubierta, e); }
       }
@@ -337,6 +346,10 @@
       techoActual += (techoObjetivo - techoActual) * (1 - Math.exp(-dt / Math.max(CONFIG.techoSuavidad, 1e-3)));
       if (Math.abs(techoObjetivo - techoActual) < 0.001) techoActual = techoObjetivo;
       cubierta.position.y = techoActual;
+      const inicioFundido = CONFIG.techoMax * (1 - CONFIG.techoFundido);
+      const opacidad = 1 - THREE.MathUtils.smoothstep(techoActual, inicioFundido, CONFIG.techoMax);
+      cubierta.visible = opacidad > 0.01;
+      cubierta.traverse((o) => { if (o.isMesh) { o.material.opacity = opacidad; o.material.depthWrite = opacidad > 0.99; } });
       techoBucle = techoActual === techoObjetivo ? 0 : requestAnimationFrame(pasoTecho);
     }
     function pedirTecho(m) {
@@ -384,6 +397,7 @@
       obj.position.set(-centro.x, -caja.min.y, -centro.z);
       pivote.add(obj);
       pivote.scale.setScalar(s);
+      pivote.rotation.y = THREE.MathUtils.degToRad(CONFIG.giro);
       obj.traverse((o) => { if (o.isMesh) o.castShadow = !o.userData.sinSombra; });
       return pivote;
     }
