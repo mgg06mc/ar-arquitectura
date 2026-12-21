@@ -20,11 +20,40 @@
     #btnInicio:disabled { opacity: .5; }
     #error { color: #ff8a8a; max-width: 420px; font-size: 14px; line-height: 1.4; }
 
-    #estado { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
+    /* Botones de propuesta (Fase 3) */
+    #propuestas { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translateX(-50%); z-index: 15; display: flex; gap: 14px; }
+    #propuestas.oculto { display: none; }
+    #propuestas button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #fff;
+      background: rgba(0,0,0,.55); color: #fff; font-size: 22px; font-weight: 700;
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    #propuestas button.activa { background: #fff; color: #111; }
+    #propuestas button:disabled { opacity: .3; }
+
+    #estado { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom));
       transform: translateX(-50%); z-index: 10; background: rgba(0,0,0,.62); color: #fff;
       padding: 9px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap;
       pointer-events: none; transition: opacity .3s; }
     #estado.oculto { opacity: 0; }
+
+    /* Deslizador del techo (propuesta definitiva) */
+    #techo { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom));
+      transform: translateX(-50%); z-index: 15; width: min(88vw, 520px); box-sizing: border-box;
+      padding: 10px 20px 12px; border-radius: 22px; background: rgba(0,0,0,.55); color: #fff;
+      touch-action: none; user-select: none; -webkit-user-select: none; }
+    #techo.oculto { display: none; }
+    #techo .fila { display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 17px; font-weight: 600; margin-bottom: 2px; }
+    #techo .fila span:last-child { font-variant-numeric: tabular-nums; }
+    #techo input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 48px;
+      margin: 0; background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; }
+    #techo input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: rgba(255,255,255,.45); }
+    #techo input::-moz-range-track { height: 10px; border-radius: 5px; background: rgba(255,255,255,.45); }
+    #techo input::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; margin-top: -15px;
+      border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+    #techo input::-moz-range-thumb { width: 40px; height: 40px; border-radius: 50%; background: #fff; border: 0;
+      box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+    #techo:not(.oculto) ~ #estado { bottom: calc(118px + env(safe-area-inset-bottom)); }
   </style>
 
   <!-- Versiones fijadas para que no se rompa con actualizaciones -->
@@ -48,7 +77,12 @@
     <div id="error"></div>
   </div>
 
+  <div id="techo" class="oculto">
+    <div class="fila"><span>Techo</span><span id="techoValor">+0,0 m</span></div>
+    <input id="techoRango" type="range" min="0" max="3" step="0.05" value="0" aria-label="Subir el techo">
+  </div>
   <div id="estado" class="oculto"></div>
+  <div id="propuestas" class="oculto"></div>
 
   <script type="module">
     import * as THREE from 'three';
@@ -67,9 +101,34 @@
       // Marcador compilado con el compilador de MindAR (a partir de marcador.png)
       target: './targets.mind',
 
-      // Fase 1: null → maqueta de prueba generada por código.
-      // Fase 2: ruta a tu .glb, p. ej. './modelos/planta.glb'
-      modelo: null,
+      // Modelos .glb (todos con el mismo origen). La planta es fija y es la que se usa
+      // para centrar y escalar; el resto se coloca igual que ella.
+      // POR DEFECTO: propuesta definitiva (modelos_def/): planta + mobiliario + cubierta,
+      //   con el deslizador "Techo" que sube solo la cubierta.
+      // ?antiguo → versión anterior: propuestas con los botones 1 · 2 · 3 (se cargan todas
+      //   al principio: cambio instantáneo). Con ?antiguo: ?peq → versión recortada pequeña
+      //   (solo el aula) · ?p=2 → empezar con la propuesta 2
+      // ?cubo → maqueta de prueba
+      sinModelos: P.has('cubo'),
+      antiguo: P.has('antiguo'),
+      carpeta: !P.has('antiguo') ? './modelos_def/' : P.has('peq') ? './modelos_peq/' : './modelos/',
+      planta: 'planta.glb',
+      propuestas: !P.has('antiguo') ? [
+        { archivo: 'mobiliario.glb',        nombre: 'Propuesta definitiva' },
+      ] : [
+        { archivo: 'Propuesta_final2.glb',  nombre: 'Propuesta final 2' },
+        { archivo: 'Propuesta_final1.glb',  nombre: 'Propuesta final 1' },
+        { archivo: 'Propuesta_prueba1.glb', nombre: 'Propuesta de prueba 1' },
+      ],
+      propuestaInicial: num('p', 1),
+
+      // Cubierta que sube con el deslizador (solo propuesta definitiva).
+      // Recorrido en METROS DEL MODELO: como la cubierta cuelga del mismo grupo escalado que
+      // la planta, la escala de la web se aplica sola. Suavidad = segundos que tarda en
+      // llegar a ~63 % del recorrido pedido (más alto = más lento y suave).
+      cubierta: !P.has('antiguo') ? 'cubierta.glb' : null,
+      techoMax: 3,
+      techoSuavidad: num('suave', 0.15),
 
       // true  → el QR está tumbado (tablet sobre la mesa o papel impreso en horizontal):
       //         la maqueta "se levanta" sobre él.
@@ -77,7 +136,7 @@
       marcadorTumbado: !P.has('vertical'),
 
       // Tamaño de la maqueta respecto al ancho del marcador (1 = el marcador entero).
-      escala: num('escala', 0.6),
+      escala: num('escala', 0.7),
 
       // Suavizado del seguimiento (filtro One Euro de MindAR). Valores por defecto de MindAR.
       // Si tiembla quieto: baja mincf (0.0001). Si "nada" o va con retraso al mover: sube beta.
@@ -87,11 +146,11 @@
       // Estabilizador propio (encima del de MindAR): si el marcador apenas se mueve
       // (temblor) la maqueta casi no se mueve; si te mueves de verdad, la sigue rápido.
       //   amin: seguimiento en reposo (más bajo = más quieto)      ?amin=0.06
-      //   amax: seguimiento en movimiento (más alto = más rápido)  ?amax=0.6
+      //   amax: seguimiento en movimiento (más alto = más rápido)  ?amax=0.8
       //   dref: cuánto movimiento cuenta como "de verdad" (en anchos de marcador) ?dref=0.02
       estabilizador: !P.has('sinestab'),
       amin: num('amin', 0.06),
-      amax: num('amax', 0.6),
+      amax: num('amax', 0.8),
       dref: num('dref', 0.02),
       angref: num('angref', 3),   // grados
 
@@ -99,7 +158,7 @@
       missTolerance: num('miss', 5),
       warmupTolerance: num('warmup', 5),
     };
-    // ─────────────────────────────────────────────────────────────────
+    // ────────────────────────────────────────────────────────────────
 
     const $inicio = document.getElementById('inicio');
     const $btn = document.getElementById('btnInicio');
@@ -228,21 +287,95 @@
       return g;
     }
 
+    // Propuestas cargadas: [{ nombre, obj }] (obj = null si no se pudo cargar)
+    const propuestas = [];
+
     async function cargarModelo() {
-      if (!CONFIG.modelo) return crearMaquetaPrueba();
+      if (CONFIG.sinModelos) { const m = crearMaquetaPrueba(); return { grupo: m, base: m }; }
       const draco = new DRACOLoader();
       draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
       const loader = new GLTFLoader();
       loader.setDRACOLoader(draco);
-      const gltf = await loader.loadAsync(CONFIG.modelo, (e) => {
-        if (e.total) $btn.textContent = `Cargando modelo… ${Math.round(e.loaded / e.total * 100)} %`;
+      const total = 1 + CONFIG.propuestas.length + (CONFIG.cubierta ? 1 : 0);
+      const cargar = async (archivo, n) => {
+        $btn.textContent = `Cargando modelo… ${n}/${total}`;
+        const gltf = await loader.loadAsync(CONFIG.carpeta + archivo);
+        gltf.scene.name = archivo.replace('.glb', '');
+        return gltf.scene;
+      };
+      const grupo = new THREE.Group();
+      const base = await cargar(CONFIG.planta, 1);           // sin planta no hay nada que enseñar
+      grupo.add(base);
+      for (const [i, p] of CONFIG.propuestas.entries()) {
+        let obj = null;
+        try {                                                 // si falla una propuesta, las demás siguen
+          obj = await cargar(p.archivo, i + 2);
+          obj.visible = false;
+          grupo.add(obj);
+        } catch (e) { console.error('No se pudo cargar', p.archivo, e); }
+        propuestas.push({ nombre: p.nombre, obj });
+      }
+      if (CONFIG.cubierta) {                                  // si falla, se ve el resto sin deslizador
+        try {
+          cubierta = await cargar(CONFIG.cubierta, total);
+          grupo.add(cubierta);
+        } catch (e) { console.error('No se pudo cargar', CONFIG.cubierta, e); }
+      }
+      return { grupo, base };
+    }
+
+    // ── Deslizador "Techo": sube solo la cubierta, de 0 a techoMax metros del modelo ──
+    // La posición va hacia el valor pedido con un suavizado exponencial, en su propio bucle
+    // (no depende del bucle de la cámara ni toca el seguimiento).
+    let cubierta = null, techoObjetivo = 0, techoActual = 0, techoBucle = 0, techoT = 0;
+    const $techo = document.getElementById('techo');
+    const $techoRango = document.getElementById('techoRango');
+    const $techoValor = document.getElementById('techoValor');
+    function pasoTecho(t) {
+      const dt = THREE.MathUtils.clamp((t - techoT) / 1000, 0, 0.1); techoT = Math.max(t, techoT);
+      techoActual += (techoObjetivo - techoActual) * (1 - Math.exp(-dt / Math.max(CONFIG.techoSuavidad, 1e-3)));
+      if (Math.abs(techoObjetivo - techoActual) < 0.001) techoActual = techoObjetivo;
+      cubierta.position.y = techoActual;
+      techoBucle = techoActual === techoObjetivo ? 0 : requestAnimationFrame(pasoTecho);
+    }
+    function pedirTecho(m) {
+      techoObjetivo = THREE.MathUtils.clamp(m, 0, CONFIG.techoMax);
+      $techoValor.textContent = '+' + techoObjetivo.toFixed(1).replace('.', ',') + ' m';
+      if (!techoBucle) { techoT = performance.now(); techoBucle = requestAnimationFrame(pasoTecho); }
+    }
+    $techoRango.max = CONFIG.techoMax;
+    $techoRango.addEventListener('input', () => pedirTecho(parseFloat($techoRango.value)));
+
+    // ── Botones 1 · 2 · 3: solo cambia la visibilidad, la planta no se toca ──
+    const $propuestas = document.getElementById('propuestas');
+    let siguiendo = false, temporizador = null;
+    function mostrarPropuesta(i, avisar = true) {
+      propuestas.forEach((p, j) => { if (p.obj) p.obj.visible = (j === i); });
+      [...$propuestas.children].forEach((b, j) => b.classList.toggle('activa', j === i));
+      if (!avisar) return;
+      estado(propuestas[i].nombre);                          // nombre un momento y vuelve al aviso normal
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => estado(siguiendo ? '' : 'Apunta al código QR'), 1500);
+    }
+    function crearBotones() {
+      propuestas.forEach((p, i) => {
+        const b = document.createElement('button');
+        b.textContent = i + 1;
+        b.title = b.ariaLabel = p.nombre;
+        b.disabled = !p.obj;
+        b.addEventListener('click', () => mostrarPropuesta(i));
+        $propuestas.appendChild(b);
       });
-      return gltf.scene;
+      let ini = Math.round(CONFIG.propuestaInicial) - 1;
+      if (!propuestas[ini]?.obj) ini = propuestas.findIndex((p) => p.obj);
+      if (ini >= 0) mostrarPropuesta(ini, false);
     }
 
     // Escala la maqueta para que quepa en el marcador, la centra y la apoya en el plano
-    function encajar(obj) {
-      const caja = new THREE.Box3().setFromObject(obj);
+    // (las medidas salen de la planta; el mobiliario se mueve con ella)
+    function encajar(obj, ref = obj) {
+      obj.updateMatrixWorld(true);
+      const caja = new THREE.Box3().setFromObject(ref);
       const tam = caja.getSize(new THREE.Vector3());
       const centro = caja.getCenter(new THREE.Vector3());
       const s = CONFIG.escala / Math.max(tam.x, tam.z);
@@ -255,18 +388,20 @@
     }
 
     // Avisos según el seguimiento
-    ancla.onTargetFound = () => estado('');
-    ancla.onTargetLost  = () => estado('Apunta al código QR');
+    ancla.onTargetFound = () => { siguiendo = true;  estado(''); };
+    ancla.onTargetLost  = () => { siguiendo = false; estado('Apunta al código QR'); };
 
     // ── Arranque ──
     try {
-      const modelo = await cargarModelo();
-      soporte.add(encajar(modelo));
+      const { grupo, base } = await cargarModelo();
+      soporte.add(encajar(grupo, base));
+      crearBotones();
+      if (P.has('debug')) window.ar = { propuestas, scene, grupo, get cubierta() { return cubierta; }, pedirTecho };
       $btn.textContent = 'Iniciar cámara';
       $btn.disabled = !!$error.textContent;
     } catch (e) {
       console.error(e);
-      error('No se ha podido cargar el modelo 3D. Revisa la ruta en CONFIG.modelo.');
+      error('No se ha podido cargar el modelo 3D. Revisa la carpeta ' + CONFIG.carpeta.replace('./', ''));
     }
 
     $btn.addEventListener('click', async () => {
@@ -275,6 +410,8 @@
       try {
         await mindarThree.start();
         $inicio.style.display = 'none';
+        if (propuestas.length > 1) $propuestas.classList.remove('oculto');
+        if (cubierta) $techo.classList.remove('oculto');
         estado('Apunta al código QR');
         renderer.setAnimationLoop(() => { estabilizar(); renderer.render(scene, camera); });
       } catch (e) {
