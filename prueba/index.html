@@ -99,7 +99,8 @@
     // ───────────────────────── CONFIGURACIÓN ─────────────────────────
     const CONFIG = {
       // Marcador compilado con el compilador de MindAR (a partir de marcador.png)
-      target: './targets.mind',
+      // ?color → marcador de colores impreso (marcador_color.png, su QR ya lleva ?color)
+      target: P.has('color') ? './targets_color.mind' : './targets.mind',
 
       // Modelos .glb (todos con el mismo origen). La planta es fija y es la que se usa
       // para centrar y escalar; el resto se coloca igual que ella.
@@ -158,7 +159,7 @@
       missTolerance: num('miss', 5),
       warmupTolerance: num('warmup', 5),
     };
-    // ────────────────────────────────────────────────────────────────
+    // ─────────────────────────────────────────────────────────────────
 
     const $inicio = document.getElementById('inicio');
     const $btn = document.getElementById('btnInicio');
